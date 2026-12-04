@@ -77,7 +77,7 @@ Deno >= 2.0, ReScript >= 12.0, Rust/Cargo >= 1.80, Zig >= 0.13, just >=
 === Rules
 
 * No TypeScript. ReScript only.
-* No npm/bun. Deno only (ReScript + Tailwind run via `+npm:+` specifiers
+* No Node.js/yarn. Bun first, then Deno, then pnpm (ReScript + Tailwind run via `+npm:+` specifiers
 in `+deno.json+`).
 * Panels, not panes.
 * TEA pattern only. All state in Model.model.

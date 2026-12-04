@@ -174,7 +174,7 @@ TypeLLService.res, TypeLL.res
 . Anti-Crash validates ALL neural tokens
 . Contractiles evaluate after EVERY state-modifying update
 . No TypeScript – ReScript only
-. No npm/bun – Deno only (npm only for ReScript compiler via Deno)
+. No Node.js/yarn – Bun first, then Deno, then pnpm (npm only for ReScript compiler via Deno)
 . WCAG 2.3 A minimum, AA target
 . License: MPL-2.0 on all source files
 
