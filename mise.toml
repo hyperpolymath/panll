@@ -8,7 +8,7 @@ denojs = "latest"
 # Package managers
 pnpm = "latest"
 cargo = "latest"
-go-task = "latest"
+just = "latest"
 
 # Formatting & Linting
 shfmt = "latest"
@@ -30,8 +30,6 @@ gnu-grep = "latest"
 # Common environment variables
 
 # Task runner alias
-[tool_alias]
-task = "go-task"
 
 [tasks.build]
 run = "cargo build --release"
