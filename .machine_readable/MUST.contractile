@@ -17,7 +17,7 @@
     (must "no new TypeScript files")
     (must "no new Python files")
     (must "no new Go files")
-    (must "no npm/bun/yarn/pnpm dependencies — Deno only")
+    (must "no Node.js or yarn — JS runtime is Bun, then Deno, then pnpm")
 
     ; Dangerous patterns
     (must "no believe_me (Idris2)")

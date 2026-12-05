@@ -81,13 +81,13 @@ state, no module-level state, no window.* state
 *Why:* TEA requires single state tree. Anti-Crash and OrbitalSync depend
 on this invariant for correctness.
 
-==== [CRITICAL] no-npm-bun
+==== [CRITICAL] no-node-yarn
 
-*Rule:* No npm, Bun, pnpm, or yarn — Deno is the orchestrator
+*Rule:* No Node.js or yarn — JS runtime is Bun first, then Deno, then pnpm
 
 *Why:* Deno-only build (post panll#65). ReScript and Tailwind run via
 `+npm:+` specifiers in `+deno.json+` — there is no `+package.json+` and
-no npm CLI is invoked. Do not reintroduce npm/bun/yarn/pnpm tooling.
+no npm CLI is invoked. Do not reintroduce Node.js or yarn tooling.
 
 ==== [CRITICAL] anticrash-validates-all
 

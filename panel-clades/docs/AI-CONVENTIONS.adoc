@@ -62,7 +62,7 @@ SOFTWARE-DEVELOPMENT-APPROACH.a2ml in the repository root.
 |===
 |Banned |Use Instead
 |TypeScript |AffineScript
-|Node.js / npm / bun |Deno
+|Node.js / yarn |Bun (then Deno, then pnpm)
 |Go |Rust
 |Python |Julia / Rust
 |===

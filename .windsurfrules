@@ -66,9 +66,9 @@ or contradict deliberate architectural decisions.
 
 **Why:** TEA requires single state tree. Anti-Crash and OrbitalSync depend on this invariant for correctness.
 
-### [CRITICAL] no-npm-bun
+### [CRITICAL] no-node-yarn
 
-**Rule:** No npm, Bun, pnpm, or yarn — Deno is the orchestrator
+**Rule:** No Node.js or yarn — JS runtime is Bun first, then Deno, then pnpm
 
 **Why:** npm is used ONLY for the ReScript compiler (which requires it). All other tooling uses Deno. Do not add npm dependencies.
 
