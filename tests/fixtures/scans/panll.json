@@ -1,0 +1,1 @@
+{"language":"rust","program_path":"panll","schema_version":"2.6","weak_points":[{"category":"InsecureProtocol","file":"a.yml","severity":"Medium"},{"category":"PanicPath","file":"b.rs","severity":"Critical"},{"category":"UnsafeCode","file":"c.rs","severity":"High"},{"category":"Hygiene","file":"d.adoc","severity":"Low"}]}

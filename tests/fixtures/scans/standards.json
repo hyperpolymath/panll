@@ -1,0 +1,1 @@
+{"schema_version":"2.6","weak_points":[{"category":"InsecureProtocol","file":"x.sh","severity":"High"}]}
