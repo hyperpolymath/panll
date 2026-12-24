@@ -71,6 +71,7 @@ pub fn commands() -> Vec<Command> {
     plaza(&mut table);
     provenance(&mut table);
     release_manager(&mut table);
+    repo_health(&mut table);
     repoloader(&mut table);
     script_gist(&mut table);
     security(&mut table);
@@ -790,6 +791,11 @@ fn release_manager(t: &mut Table) {
     t.add("release_bump_version", &["bump_type"], |p| {
         block_on(c::release_bump_version(arg(p, "bump_type")?))
     });
+}
+
+fn repo_health(t: &mut Table) {
+    use crate::repo_health::commands as c;
+    t.add("repo_health_list", &[], |_| block_on(c::repo_health_list()));
 }
 
 fn repoloader(t: &mut Table) {

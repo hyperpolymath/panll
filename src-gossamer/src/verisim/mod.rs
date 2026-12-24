@@ -31,6 +31,7 @@
 //! failed call into empty data.
 
 pub mod commands;
+pub mod scans;
 
 use crate::http_client::ServiceEndpoint;
 

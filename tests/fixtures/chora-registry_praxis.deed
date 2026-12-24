@@ -1,0 +1,16 @@
+;; SPDX-License-Identifier: MPL-2.0
+;; SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+;;
+;; A test fixture in the form of the chora-registry seed
+;; (hyperpolymath/chora-registry verisim/seed/chora-registry_praxis.deed).
+;; The panll and standards ids are the ones the real registry holds.
+(praxis-deed
+  :schema-version  "1.0.0"
+  :canonical-name  "chora-registry-seed-fixture"
+  :beholding-chora #uuid"0889b37b-defb-831f-973c-e119500db00e"
+  (repo :name "panll" :owner "hyperpolymath"
+        :uuid #uuid"7c88fa4f-896d-8d24-8389-196be4697013" :minted-in gv-clade-index
+        (placement :scheme clade-12 :category nl :primary #t))
+  (repo :name "standards" :owner "metadatastician"
+        :uuid #uuid"b32d6be4-73ba-873e-9d61-e57f43c75cd1" :minted-in gv-clade-index
+        (former :generation 1 :path "hyperpolymath/standards" :until "2026-11-10")))
