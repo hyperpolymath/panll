@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: MPL-2.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+//
+// RepoHealth — PanLL's first real screen (owner decision 2026-12-24).
+//
+// Hypatia's weak-point counts per repo, by severity. Each row is keyed by
+// the repo's chora id (`:repo-uuid`); the name is a label. A repo the
+// chora-registry does not resolve to exactly one id is shown as unmapped
+// or ambiguous, never with a guessed id. PanLL's own row is pinned first.
+//
+// The data comes from the backend's `repo_health_list` IPC command (the
+// one VeriSim bridge, src-gossamer/src/repo_health). The only JavaScript
+// is the transport in panll_host.js; every decision (decoding, what is an
+// error, ordering, what is shown) is made here.
+//
+// Build: `just ui-build` (affinescript compile --bun-esm with the
+// affinescript-tea runtime on AFFINESCRIPT_PATH).
+
+module RepoHealth;
+
+use prelude::{ Option, Some, None };
+use string::{ contains };
+use json::{ Json, JNull, JBool, JInt, JString, JArray, JObject, parse, to_json, get_field };
+use Tea::{Html, Attr, Cmd, Sub, run, text, node, div, span, button, input, h1, p, header, section,
+          class, id, value, key, attr, on_click, on_input, on_check, none, run_cmd, no_sub,
+          tea_map, tea_filter};
+
+// The transport: calls the backend command `name` and hands `k` the JSON
+// text of the response envelope (`{"ok":true,"result":…}` or
+// `{"ok":false,"error":"…"}`). Implemented in panll_host.js.
+extern fn panll_invoke(name: String, k: String -> Unit) -> Unit;
+
+// ── Model ───────────────────────────────────────────────────────────────
+
+pub struct Counts { critical: Int, high: Int, medium: Int, low: Int, other: Int }
+
+pub struct RepoRow {
+  uuid: String,          // "" when the row has no chora id
+  name: String,          // the scan's repo name: a label
+  registered: String,    // the registry's current name, when the scan used a former one
+  owner: String,
+  mapping: String,       // mapped | former_name | ambiguous | unmapped
+  is_self: Bool,
+  counts: Counts,
+  total: Int
+}
+
+pub struct Report {
+  source_kind: String,
+  source_location: String,
+  registry_note: String,
+  self_note: String,
+  rows: [RepoRow],
+  skipped: Int,
+  repos: Int,
+  mapped: Int,
+  unmapped: Int,
+  ambiguous: Int,
+  totals: Counts
+}
+
+pub enum Status { Loading, Failed(String), Loaded(Report) }
+
+pub struct Model { status: Status, filter: String, show_unmapped: Bool }
+
+pub enum Msg { Got(String), Reload, Filter(String), ShowUnmapped(Bool) }
+
+// ── Decoding (strict: a missing or mistyped field fails the whole report) ─
+
+fn str_at(j: Json, k: String) -> Option<String> =
+  match get_field(j, k) { Some(JString(s)) => Some(s), _ => None };
+
+fn opt_str_at(j: Json, k: String) -> Option<String> =
+  match get_field(j, k) { Some(JString(s)) => Some(s), Some(JNull) => Some(""), _ => None };
+
+fn int_at(j: Json, k: String) -> Option<Int> =
+  match get_field(j, k) { Some(JInt(n)) => Some(n), _ => None };
+
+fn bool_at(j: Json, k: String) -> Option<Bool> =
+  match get_field(j, k) { Some(JBool(b)) => Some(b), _ => None };
+
+fn decode_counts(j: Json) -> Option<Counts> =
+  match (int_at(j, "critical"), int_at(j, "high"), int_at(j, "medium"), int_at(j, "low"), int_at(j, "other")) {
+    (Some(c), Some(h), Some(m), Some(l), Some(o)) =>
+      Some(Counts #{ critical: c, high: h, medium: m, low: l, other: o }),
+    _ => None
+  };
+
+fn decode_row(j: Json) -> Option<RepoRow> {
+  let counts = match get_field(j, "counts") { Some(c) => decode_counts(c), None => None };
+  match (opt_str_at(j, "uuid"), str_at(j, "name"), opt_str_at(j, "registered_name"), opt_str_at(j, "owner"),
+         str_at(j, "mapping"), bool_at(j, "is_self"), counts, int_at(j, "total")) {
+    (Some(u), Some(n), Some(r), Some(o), Some(m), Some(s), Some(c), Some(t)) =>
+      Some(RepoRow #{ uuid: u, name: n, registered: r, owner: o, mapping: m, is_self: s, counts: c, total: t }),
+    _ => None
+  }
+}
+
+fn decode_rows(items: [Json]) -> Option<[RepoRow]> {
+  let mut acc = [];
+  for it in items {
+    match decode_row(it) {
+      Some(r) => { acc = acc ++ [r]; },
+      None => { return None; }
+    }
+  }
+  Some(acc)
+}
+
+fn count_items(j: Json, k: String) -> Option<Int> =
+  match get_field(j, k) { Some(JArray(xs)) => Some(len(xs)), _ => None };
+
+fn registry_note(j: Json) -> String =
+  match get_field(j, "registry") {
+    Some(r) => match opt_str_at(r, "error") {
+      Some(e) => if e != "" { "registry not loaded: " ++ e } else {
+        match (opt_str_at(r, "location"), int_at(r, "entries")) {
+          (Some(loc), Some(n)) => int_to_string(n) ++ " registry records from " ++ loc,
+          _ => "registry: malformed"
+        }
+      },
+      None => "registry: malformed"
+    },
+    None => "registry: missing"
+  };
+
+fn self_note(j: Json) -> String =
+  match get_field(j, "self_identity") {
+    Some(s) => match (str_at(s, "source"), opt_str_at(s, "note")) {
+      (Some(src), Some(note)) => "panll's id from " ++ src ++ (if note != "" { " (" ++ note ++ ")" } else { "" }),
+      _ => "panll's id: malformed"
+    },
+    None => "panll's id: missing"
+  };
+
+fn decode_report(r: Json) -> Option<Report> {
+  let source = get_field(r, "source");
+  let totals = get_field(r, "totals");
+  let rows = match get_field(r, "rows") { Some(JArray(xs)) => decode_rows(xs), _ => None };
+  match (source, totals, rows, count_items(r, "skipped")) {
+    (Some(s), Some(t), Some(rs), Some(sk)) => {
+      let tc = match get_field(t, "counts") { Some(c) => decode_counts(c), None => None };
+      match (str_at(s, "kind"), str_at(s, "location"), int_at(t, "repos"), int_at(t, "mapped"),
+             int_at(t, "unmapped"), int_at(t, "ambiguous"), tc) {
+        (Some(kind), Some(loc), Some(n), Some(m), Some(u), Some(a), Some(c)) =>
+          Some(Report #{ source_kind: kind, source_location: loc, registry_note: registry_note(r),
+                         self_note: self_note(r), rows: rs, skipped: sk, repos: n, mapped: m,
+                         unmapped: u, ambiguous: a, totals: c }),
+        _ => None
+      }
+    },
+    _ => None
+  }
+}
+
+/// The response envelope's text into a status.
+pub fn decode_response(text: String) -> Status {
+  let parsed = match parse(text) { Some(h) => to_json(h), None => None };
+  match parsed {
+    Some(env) => match bool_at(env, "ok") {
+      Some(true) => match get_field(env, "result") {
+        Some(r) => match decode_report(r) {
+          Some(rep) => Status::Loaded(rep),
+          None => Status::Failed("the backend's repo_health_list result does not have the expected shape")
+        },
+        None => Status::Failed("the backend's response has no result")
+      },
+      Some(false) => match str_at(env, "error") {
+        Some(e) => Status::Failed(e),
+        None => Status::Failed("the backend reported an error without a message")
+      },
+      None => Status::Failed("the backend's response is not an IPC envelope")
+    },
+    None => Status::Failed("the backend's response is not JSON")
+  }
+}
+
+// ── Update ──────────────────────────────────────────────────────────────
+
+fn fetch() -> Cmd<Msg> =
+  run_cmd(fn(dispatch) => panll_invoke("repo_health_list", fn(s) => dispatch(Msg::Got(s))));
+
+pub fn update(msg: Msg, m: Model) -> (Model, Cmd<Msg>) {
+  match msg {
+    Msg::Got(s) =>
+      (Model #{ status: decode_response(s), filter: m.filter, show_unmapped: m.show_unmapped }, none()),
+    Msg::Reload =>
+      (Model #{ status: Status::Loading, filter: m.filter, show_unmapped: m.show_unmapped }, fetch()),
+    Msg::Filter(f) =>
+      (Model #{ status: m.status, filter: f, show_unmapped: m.show_unmapped }, none()),
+    Msg::ShowUnmapped(b) =>
+      (Model #{ status: m.status, filter: m.filter, show_unmapped: b }, none())
+  }
+}
+
+// ── View ────────────────────────────────────────────────────────────────
+
+fn td(cls: String, kids: [Html<Msg>]) -> Html<Msg> = node("td", [class(cls)], kids);
+fn th(label: String) -> Html<Msg> = node("th", [], [text(label)]);
+
+fn count_cell(cls: String, n: Int) -> Html<Msg> =
+  td(if n == 0 { "n zero" } else { "n " ++ cls }, [text(int_to_string(n))]);
+
+fn has_id(r: RepoRow) -> Bool = r.uuid != "";
+
+fn id_cell(r: RepoRow) -> Html<Msg> =
+  if has_id(r) {
+    td("uuid", [text(r.uuid)])
+  } else {
+    td("uuid missing", [text(if r.mapping == "ambiguous" { "ambiguous: several registry records" }
+                             else { "unmapped: not in the chora-registry" })])
+  };
+
+fn name_cell(r: RepoRow) -> Html<Msg> {
+  let former = if r.registered != "" { [span([class("former")], [text(" now " ++ r.registered)])] } else { [] };
+  let me = if r.is_self { [span([class("self-tag")], [text("this repo")])] } else { [] };
+  td("name", [text(r.name)] ++ former ++ me)
+}
+
+// Rows are keyed by chora id; a row without one is keyed by its name in a
+// separate namespace, so it can never collide with an id.
+fn row_key(r: RepoRow) -> String = if has_id(r) { "id:" ++ r.uuid } else { "name:" ++ r.name };
+
+fn view_row(r: RepoRow) -> Html<Msg> =
+  node("tr", [key(row_key(r)), class(if r.is_self { "self" } else { r.mapping }),
+              attr("data-uuid", r.uuid), attr("data-name", r.name)], [
+    name_cell(r),
+    td("owner", [text(r.owner)]),
+    id_cell(r),
+    count_cell("critical", r.counts.critical),
+    count_cell("high", r.counts.high),
+    count_cell("medium", r.counts.medium),
+    count_cell("low", r.counts.low),
+    count_cell("other", r.counts.other),
+    td("n total", [text(int_to_string(r.total))])
+  ]);
+
+fn matches(r: RepoRow, f: String) -> Bool {
+  let q = to_lowercase(f);
+  q == "" || contains(to_lowercase(r.name), q) || contains(r.uuid, q) || contains(to_lowercase(r.owner), q)
+}
+
+fn visible(rep: Report, m: Model) -> [RepoRow] =
+  tea_filter(rep.rows, fn(r) => r.is_self || (matches(r, m.filter) && (m.show_unmapped || has_id(r))));
+
+fn stat(label: String, n: Int, cls: String) -> Html<Msg> =
+  span([class("stat " ++ cls)], [span([class("stat-n")], [text(int_to_string(n))]), text(" " ++ label)]);
+
+fn view_report(rep: Report, m: Model) -> Html<Msg> {
+  let rows = visible(rep, m);
+  section([id("repo-health")], [
+    div([class("summary")], [
+      stat("repos", rep.repos, ""),
+      stat("with a chora id", rep.mapped, ""),
+      stat("unmapped", rep.unmapped, "warn"),
+      stat("ambiguous", rep.ambiguous, "warn"),
+      stat("critical", rep.totals.critical, "critical"),
+      stat("high", rep.totals.high, "high"),
+      stat("medium", rep.totals.medium, "medium"),
+      stat("low", rep.totals.low, "low")
+    ]),
+    div([class("controls")], [
+      input([id("filter"), attr("placeholder", "filter by name, owner or chora id"), value(m.filter),
+             on_input(fn(s) => Msg::Filter(s))]),
+      node("label", [], [
+        input([attr("type", "checkbox"), Attr::Property("checked", if m.show_unmapped { "true" } else { "false" }),
+               on_check(fn(b) => Msg::ShowUnmapped(b))]),
+        text(" show repos without a chora id")
+      ]),
+      button([id("reload"), on_click(Msg::Reload)], [text("reload")]),
+      span([class("shown")], [text(int_to_string(len(rows)) ++ " shown")])
+    ]),
+    node("table", [], [
+      node("thead", [], [node("tr", [], [th("repo"), th("owner"), th("chora id"), th("critical"), th("high"),
+                                         th("medium"), th("low"), th("other"), th("total")])]),
+      node("tbody", [], tea_map(rows, fn(r) => view_row(r)))
+    ]),
+    p([class("provenance")], [
+      text("scans: " ++ rep.source_kind ++ " " ++ rep.source_location ++ " · " ++ int_to_string(rep.skipped)
+           ++ " files skipped (not per-repo scans) · " ++ rep.registry_note ++ " · " ++ rep.self_note)
+    ])
+  ])
+}
+
+fn view_status(m: Model) -> Html<Msg> =
+  match m.status {
+    Status::Loading => p([class("loading")], [text("Reading Hypatia scans through the VeriSim bridge…")]),
+    Status::Failed(e) => div([class("failed")], [
+      p([class("failed-title")], [text("Repo health could not be read")]),
+      node("pre", [], [text(e)]),
+      button([id("reload"), on_click(Msg::Reload)], [text("try again")])
+    ]),
+    Status::Loaded(rep) => view_report(rep, m)
+  };
+
+pub fn view(m: Model) -> Html<Msg> =
+  div([id("panll-repo-health")], [
+    header([], [
+      h1([], [text("Repo health")]),
+      p([class("sub")], [text("Hypatia weak points by severity, keyed by chora id. The name is a label.")])
+    ]),
+    view_status(m)
+  ]);
+
+pub fn subscriptions(m: Model) -> Sub<Msg> = no_sub();
+
+pub fn main() -> Unit =
+  run("#app", (Model #{ status: Status::Loading, filter: "", show_unmapped: true }, fetch()),
+      update, view, subscriptions);

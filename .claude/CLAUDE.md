@@ -36,11 +36,23 @@ DISPLAY=:99 xwd -root -silent | convert xwd:- shot.png
 Environment: `PANLL_FRONTEND_URL` (page to load), `PANLL_FRONTEND_DIR`
 (directory served under `/public/`), `VERISIMDB_URL` (with or without
 `/api/v1`), `PANLL_IDENTITY_STORE` (`local` or `verisim`),
-`PANLL_CHORA_REGISTRY` (chora-registry checkout or its seed deed).
+`PANLL_CHORA_REGISTRY` (chora-registry checkout or its seed deed),
+`PANLL_SCANS_FIXTURE` (a verisimdb-data `scans/` directory: read Hypatia's
+scan files directly while VeriSimDB cannot return octad content),
+`PANLL_REPO_DIR` (PanLL's own checkout, for its chora deed).
+
+```bash
+# Rebuild the AffineScript panels (src/ui/tea/RepoHealth.affine ->
+# public/repo-health/) with the pinned affinescript compiler, and check the
+# committed output still matches the source
+AFFINESCRIPT_SRC=~/hyperpolymath/affinescript just ui-build
+AFFINESCRIPT_SRC=~/hyperpolymath/affinescript just ui-check
+```
 
 ## Testing
 
-`cargo test` as above. The 143 JS test files under `tests/` target the
+`cargo test` as above. `bun test tests/ui/` tests the compiled
+repo-health panel. The other 143 JS test files under `tests/` target the
 removed ReScript output and cannot run (`TEST-NEEDS.adoc`); #148 replaces
 them.
 

@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Repo health panel: layout only. Severity colours match the summary and the cells. */
+body { margin: 0; }
+#panll-repo-health { font-family: system-ui, sans-serif; color: #e5e7eb; background: #030712;
+  min-height: 100vh; padding: 16px 20px 40px; box-sizing: border-box; }
+#panll-repo-health header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+#panll-repo-health .sub { margin: 2px 0 12px; color: #9ca3af; font-size: 12px; }
+.summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.stat { background: #111827; border: 1px solid #1f2937; border-radius: 6px; padding: 4px 10px; font-size: 12px; color: #9ca3af; }
+.stat-n { color: #f9fafb; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat.warn .stat-n { color: #fbbf24; }
+.stat.critical .stat-n, td.n.critical { color: #f87171; }
+.stat.high .stat-n, td.n.high { color: #fb923c; }
+.stat.medium .stat-n, td.n.medium { color: #facc15; }
+.stat.low .stat-n, td.n.low { color: #60a5fa; }
+.controls { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 12px; color: #9ca3af; }
+.controls input#filter { width: 320px; background: #111827; color: #f9fafb; border: 1px solid #374151; border-radius: 4px; padding: 4px 8px; }
+.controls button, .failed button { background: #1f2937; color: #e5e7eb; border: 1px solid #374151; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+#repo-health table { border-collapse: collapse; width: 100%; font-size: 12px; }
+#repo-health th { text-align: left; color: #9ca3af; font-weight: 500; border-bottom: 1px solid #374151; padding: 4px 6px; position: sticky; top: 0; background: #030712; }
+#repo-health td { border-bottom: 1px solid #111827; padding: 3px 6px; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+td.n.zero { color: #374151; }
+td.n.total { color: #f9fafb; }
+td.uuid { font-family: ui-monospace, monospace; font-size: 11px; color: #a5b4fc; }
+td.uuid.missing { color: #fbbf24; font-family: system-ui, sans-serif; }
+tr.self { background: #172554; }
+tr.self td.name { font-weight: 600; }
+.self-tag { margin-left: 8px; font-size: 10px; background: #2563eb; color: #fff; border-radius: 3px; padding: 1px 5px; }
+.former { color: #9ca3af; font-size: 11px; }
+.provenance { margin-top: 10px; font-size: 11px; color: #6b7280; }
+.failed { border: 1px solid #7f1d1d; background: #1c0a0a; border-radius: 6px; padding: 12px; max-width: 960px; }
+.failed-title { color: #f87171; margin: 0 0 6px; font-weight: 600; }
+.failed pre { white-space: pre-wrap; font-size: 12px; color: #fca5a5; }
+.loading { color: #9ca3af; }
