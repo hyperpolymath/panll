@@ -36,6 +36,9 @@ pub mod llm_coding;
 /// command handlers are registered through [`ipc`].
 pub mod coprocessor;
 
+/// Chora identity — deed reader, chora ids, and the chora-registry name map.
+pub mod chora;
+
 /// IPC command table — adapts the panel-backend handlers to Gossamer's IPC
 /// handler shape. `main.rs` registers every entry with `command_async`.
 pub mod ipc;
