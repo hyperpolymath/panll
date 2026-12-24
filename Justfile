@@ -75,6 +75,39 @@ runtime-down:
     cd runtime && selur-compose down
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# AFFINESCRIPT PANELS (#148)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# The affinescript commit the panels are built with. tea_host.js is copied
+# from the same commit, so the runtime and the compiled panels agree.
+affinescript_rev := "5b80eda7eb46d43e778c6fc678d622a6905be750"
+
+# Needs an affinescript checkout at AFFINESCRIPT_SRC (default
+# ~/hyperpolymath/affinescript) at affinescript_rev; its compiler builds with
+# dune (see its README).
+
+# Compile the AffineScript panels into public/repo-health/
+ui-build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    src="${AFFINESCRIPT_SRC:-$HOME/hyperpolymath/affinescript}"
+    rev="$(git -C "$src" rev-parse HEAD)"
+    if [ "$rev" != "{{affinescript_rev}}" ]; then
+        echo "affinescript checkout $src is at $rev, not {{affinescript_rev}}" >&2
+        exit 1
+    fi
+    (cd "$src" && dune build bin/main.exe)
+    AFFINESCRIPT_PATH="$src/affinescript-tea/src:$src/stdlib" \
+        "$src/_build/default/bin/main.exe" compile --bun-esm \
+        src/ui/tea/RepoHealth.affine -o public/repo-health/RepoHealth.bun.js
+    cp "$src/affinescript-tea/src/tea_host.js" public/repo-health/tea_host.js
+
+# Rebuild the panels and fail if the committed output differs from the source
+ui-check: ui-build
+    git diff --exit-code -- public/repo-health/
+    bun test tests/ui/
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # LINT & FORMAT
 # ═══════════════════════════════════════════════════════════════════════════════
 

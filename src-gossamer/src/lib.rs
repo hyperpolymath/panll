@@ -86,6 +86,7 @@ pub mod overlay;
 pub mod plaza;
 pub mod provenance;
 pub mod release_manager;
+pub mod repo_health;
 pub mod repoloader;
 pub mod script_gist;
 pub mod security;
@@ -108,7 +109,8 @@ pub(crate) mod test_http;
 
 /// Serialises the tests that set or remove process environment variables
 /// (`BOJ_URL`, `OVERLAY_URL`, `HYPATIA_URL`, `TYPELL_URL`, `VERISIMDB_URL`,
-/// `PANLL_IDENTITY_STORE`). `cargo test` runs
+/// `PANLL_IDENTITY_STORE`, `PANLL_SCANS_FIXTURE`, `PANLL_CHORA_REGISTRY`,
+/// `PANLL_REPO_DIR`). `cargo test` runs
 /// tests on parallel threads and the environment is process-wide, so without
 /// this lock one test can read the value another has just set.
 #[cfg(test)]
