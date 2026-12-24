@@ -27,7 +27,7 @@ use std::ffi::{c_char, c_int, c_void, CString};
 // -----------------------------------------------------------------------
 
 // Backend logic lives in the `panll` library crate (GTK-free, unit-tested).
-use panll::{groove, identity, llm_coding, service_registry, settings};
+use panll::{frontend, groove, identity, llm_coding, service_registry, settings};
 
 /// System Tray — system tray integration and service toggling (v0.2.0).
 /// Stays in the binary: it depends on `gossamer_rs` (GTK/WebKit).
@@ -71,24 +71,35 @@ fn result_str_to_json(result: Result<String, String>) -> Result<serde_json::Valu
 // -----------------------------------------------------------------------
 
 fn main() {
-    // Spawn the groove discovery server (HTTP on 127.0.0.1:8000) on its own
-    // thread before the webview starts. This lets peers in the mesh
-    // (Burble, Vext, Hypatia, VeriSimDB) probe `/.well-known/groove` and
-    // discover PanLL's panel-ui capability for the entire app lifetime.
-    // `spawn()` also starts the mesh-monitor thread internally.
-    groove::spawn();
-
-    // Initialize Gossamer app
-    let app = App::new("PanLL", 1280, 800);
-
-    // Register all commands
-    if let Ok(mut app_ok) = app {
-        register_commands(&mut app_ok);
-        let _ = system_tray::init(&app_ok);
-        start_event_pump(app_ok.raw_handle());
-        app_ok.run();
-        system_tray::cleanup();
+    // Start the backend HTTP server (127.0.0.1:8000) before the webview. It
+    // serves the groove discovery endpoints that peers in the mesh (Burble,
+    // Vext, Hypatia, VeriSimDB) probe, and the window's frontend under
+    // `/public/`. `spawn()` returns once the port is bound, and also starts
+    // the mesh-monitor thread.
+    match groove::spawn() {
+        Ok(addr) => println!("[panll] backend server on {addr}"),
+        // The window still opens; the page load below then fails visibly.
+        Err(e) => eprintln!("[panll] backend server not started: {e}"),
     }
+
+    let mut app = match App::new("PanLL", 1280, 800) {
+        Ok(app) => app,
+        Err(e) => {
+            eprintln!("[panll] cannot create the Gossamer window: {e}");
+            std::process::exit(1);
+        }
+    };
+    register_commands(&mut app);
+    let _ = system_tray::init(&app);
+    start_event_pump(app.raw_handle());
+
+    let url = frontend::start_url();
+    println!("[panll] loading {url}");
+    if let Err(e) = app.navigate(&url) {
+        eprintln!("[panll] cannot load {url}: {e}");
+    }
+    app.run();
+    system_tray::cleanup();
 }
 
 // -----------------------------------------------------------------------

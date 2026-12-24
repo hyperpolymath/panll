@@ -36,6 +36,10 @@ pub mod llm_coding;
 /// command handlers are registered through [`ipc`].
 pub mod coprocessor;
 
+/// Frontend location — the page the desktop window loads, and the files
+/// the backend server serves under `/public/`.
+pub mod frontend;
+
 /// Chora identity — deed reader, chora ids, and the chora-registry name map.
 pub mod chora;
 
