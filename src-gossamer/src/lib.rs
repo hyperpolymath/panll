@@ -88,15 +88,20 @@ pub mod umoja;
 pub mod ums;
 pub mod ums_cartridge;
 pub mod valence_shell;
-pub mod verisim_live;
+pub mod verisim;
 pub mod vm_inspector;
 pub mod voicetag;
 pub mod watcher;
 pub mod wiring_inspector;
 pub mod workspace;
 
+/// Canned HTTP server for wire-contract tests.
+#[cfg(test)]
+pub(crate) mod test_http;
+
 /// Serialises the tests that set or remove process environment variables
-/// (`BOJ_URL`, `OVERLAY_URL`, `HYPATIA_URL`, `TYPELL_URL`). `cargo test` runs
+/// (`BOJ_URL`, `OVERLAY_URL`, `HYPATIA_URL`, `TYPELL_URL`, `VERISIMDB_URL`,
+/// `PANLL_IDENTITY_STORE`). `cargo test` runs
 /// tests on parallel threads and the environment is process-wide, so without
 /// this lock one test can read the value another has just set.
 #[cfg(test)]

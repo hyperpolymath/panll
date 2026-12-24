@@ -80,7 +80,7 @@ pub fn commands() -> Vec<Command> {
     ums(&mut table);
     ums_cartridge(&mut table);
     valence_shell(&mut table);
-    verisim_live(&mut table);
+    verisim(&mut table);
     vm_inspector(&mut table);
     voicetag(&mut table);
     watcher(&mut table);
@@ -1040,19 +1040,32 @@ fn valence_shell(t: &mut Table) {
     });
 }
 
-fn verisim_live(t: &mut Table) {
-    use crate::verisim_live as c;
-    t.add("verisim_live_health", &[], |_| {
-        block_on(c::verisim_live_health())
+fn verisim(t: &mut Table) {
+    use crate::verisim::commands as c;
+    t.add("verisim_health", &[], |_| block_on(c::verisim_health()));
+    t.add("verisim_vcl_execute", &["vcl"], |p| {
+        block_on(c::verisim_vcl_execute(arg(p, "vcl")?))
     });
-    t.add("verisim_live_list_octads", &[], |_| {
-        block_on(c::verisim_live_list_octads())
+    t.add("verisim_octads_list", &[], |p| {
+        block_on(c::verisim_octads_list(arg(p, "limit")?, arg(p, "offset")?))
     });
-    t.add("verisim_live_query", &["query"], |p| {
-        block_on(c::verisim_live_query(arg(p, "query")?))
+    t.add("verisim_octads_get", &["entity_id"], |p| {
+        block_on(c::verisim_octads_get(arg(p, "entity_id")?))
     });
-    t.add("verisim_live_get_octad", &["id"], |p| {
-        block_on(c::verisim_live_get_octad(arg(p, "id")?))
+    t.add("verisim_drift_entity", &["entity_id"], |p| {
+        block_on(c::verisim_drift_entity(arg(p, "entity_id")?))
+    });
+    t.add("verisim_normalizer_trigger", &["entity_id"], |p| {
+        block_on(c::verisim_normalizer_trigger(arg(p, "entity_id")?))
+    });
+    t.add("verisim_orch_status", &[], |_| {
+        block_on(c::verisim_orch_status())
+    });
+    t.add("verisim_save_state", &["key", "state"], |p| {
+        block_on(c::verisim_save_state(arg(p, "key")?, arg(p, "state")?))
+    });
+    t.add("verisim_load_state", &["key"], |p| {
+        block_on(c::verisim_load_state(arg(p, "key")?))
     });
 }
 

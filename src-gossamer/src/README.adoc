@@ -23,8 +23,10 @@ in `+main.rs+`. All commands are invoked from the ReScript frontend via
 
 |`+http_client.rs+` |Shared async/blocking HTTP client infrastructure
 
-|`+verisim_live.rs+` |VeriSimDB connection (health, octads, VCL, state
-persistence)
+|`+verisim/+` |The one VeriSimDB bridge (health, octads, VCL, drift,
+normaliser, state); routes follow verisim-api `+/api/v1+`
+
+|`+chora/+` |Deed reader, chora ids and the chora-registry name map
 
 |`+echidna_live.rs+` |ECHIDNA theorem prover connection
 

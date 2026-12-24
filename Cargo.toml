@@ -5,9 +5,9 @@
 # This replaces the former src-tauri/ Tauri 2.0 backend with a Gossamer-native
 # binary. IPC commands are registered via gossamer_rs::App::command() in
 # `register_commands` (src-gossamer/src/main.rs) instead of #[tauri::command]
-# macros. 275 command handlers are registered: 36 in main.rs and 239 from
+# macros. 271 command handlers are registered: 27 in main.rs and 244 from
 # the lib's IPC table (src-gossamer/src/ipc.rs), which covers every
-# panel-backend module.
+# panel-backend module and the one VeriSimDB bridge (src-gossamer/src/verisim).
 #
 # The gossamer-rs crate statically links libgossamer (Zig FFI, built from
 # source or taken from GOSSAMER_LIB_DIR), providing the same webview + IPC
