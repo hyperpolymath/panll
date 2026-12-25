@@ -299,7 +299,7 @@ impl<'a> Parser<'a> {
         Ok(self.pos > start)
     }
 
-    fn expect(&mut self, byte: u8) -> Result<(), ParseError> {
+    fn eat(&mut self, byte: u8) -> Result<(), ParseError> {
         if self.peek() == Some(byte) {
             self.pos += 1;
             Ok(())
@@ -310,7 +310,7 @@ impl<'a> Parser<'a> {
 
     /// `form = "(" doc-head 1*(token-sep (field / clause)) [token-sep] ")"`.
     fn form(&mut self) -> Result<Clause, ParseError> {
-        self.expect(b'(')?;
+        self.eat(b'(')?;
         let at = self.pos;
         let head = self.symbol()?;
         if !DOC_HEADS.contains(&head.as_str()) {
@@ -346,7 +346,7 @@ impl<'a> Parser<'a> {
 
     /// `field = keyword token-sep value [token-sep bang]`.
     fn field(&mut self) -> Result<Item, ParseError> {
-        self.expect(b':')?;
+        self.eat(b':')?;
         let key = self.symbol()?;
         if !self.opt_sep()? {
             return Err(self.error(format!("expected a separator after :{key}")));
@@ -370,7 +370,7 @@ impl<'a> Parser<'a> {
 
     /// `clause = "(" symbol *(token-sep (field / clause)) [token-sep] ")"`.
     fn clause(&mut self) -> Result<Clause, ParseError> {
-        self.expect(b'(')?;
+        self.eat(b'(')?;
         let head = self.symbol()?;
         let items = self.items()?;
         Ok(Clause { head, items })
@@ -478,7 +478,7 @@ impl<'a> Parser<'a> {
 
     /// `list = "(" [token-sep] [value *(token-sep value)] [token-sep] ")"`.
     fn list(&mut self) -> Result<Value, ParseError> {
-        self.expect(b'(')?;
+        self.eat(b'(')?;
         let mut values = Vec::new();
         loop {
             let had_sep = self.opt_sep()?;
@@ -498,7 +498,7 @@ impl<'a> Parser<'a> {
 
     /// `string = DQUOTE *(str-char / escape) DQUOTE`, escapes `\" \\ \n \t`.
     fn string(&mut self) -> Result<String, ParseError> {
-        self.expect(b'"')?;
+        self.eat(b'"')?;
         let mut out: Vec<u8> = Vec::new();
         loop {
             match self.peek() {
@@ -649,6 +649,10 @@ mod tests {
 
     #[test]
     fn refuses_what_the_grammar_refuses() {
+        // A valid id with the version nibble set to 4, which no id may carry.
+        const VALID: &str = "7c88fa4f-896d-8d24-8389-196be4697013";
+        let v4 = VALID.replacen("-8d24-", "-4d24-", 1);
+        let v4_case = format!("(repo-deed :schema-version \"1\" :id #uuid\"{v4}\")");
         let cases: &[(&str, &str)] = &[
             ("(repo-deed :schema-version \"1\")", ""), // ok baseline, checked below
             ("(not-a-head :schema-version \"1\")", "not a doc-head"),
@@ -667,7 +671,7 @@ mod tests {
                 "lowercase",
             ),
             (
-                "(repo-deed :schema-version \"1\" :id #uuid\"7c88fa4f-896d-4d24-8389-196be4697013\")",
+                &v4_case,
                 "version 5 or 8",
             ),
             ("(repo-deed :schema-version \"1\" :id #u8\"no-colon\")", "domain:name"),

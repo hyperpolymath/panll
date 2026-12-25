@@ -98,8 +98,11 @@ fn percent_decode(s: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn site() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("panll-frontend-test-{}", std::process::id()));
+    /// A site of the calling test's own: tests run in parallel and each one
+    /// removes its directory when it ends.
+    fn site(test: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("panll-frontend-test-{test}-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("panes")).unwrap();
         std::fs::write(dir.join("index.html"), "<p>hi</p>").unwrap();
         std::fs::write(dir.join("panes/a b.js"), "export {}").unwrap();
@@ -108,7 +111,7 @@ mod tests {
 
     #[test]
     fn serves_files_under_public() {
-        let dir = site();
+        let dir = site("serves");
         let root = dir.canonicalize().unwrap();
         assert_eq!(
             resolve(&dir, "/public/index.html"),
@@ -128,7 +131,7 @@ mod tests {
 
     #[test]
     fn refuses_everything_else() {
-        let dir = site();
+        let dir = site("refuses");
         for bad in [
             "/index.html",
             "/public/../Cargo.toml",

@@ -9,7 +9,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 /// One recorded request.
@@ -29,9 +29,9 @@ pub struct Server {
 
 impl Server {
     /// Serve `responses` (status, JSON body) in order, one per connection.
-    pub fn start(responses: Vec<(u16, String)>) -> Server {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind 127.0.0.1:0");
-        let base = format!("http://{}", listener.local_addr().expect("local addr"));
+    pub fn start(responses: Vec<(u16, String)>) -> std::io::Result<Server> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let base = format!("http://{}", listener.local_addr()?);
         let requests = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&requests);
         let handle = std::thread::spawn(move || {
@@ -57,11 +57,13 @@ impl Server {
                 }
                 let mut buf = vec![0u8; len];
                 reader.read_exact(&mut buf).ok();
-                log.lock().unwrap().push(Request {
-                    method,
-                    path,
-                    body: String::from_utf8_lossy(&buf).into_owned(),
-                });
+                log.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(Request {
+                        method,
+                        path,
+                        body: String::from_utf8_lossy(&buf).into_owned(),
+                    });
                 let reason = if status < 400 { "OK" } else { "Error" };
                 let reply = format!(
                     "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -72,16 +74,19 @@ impl Server {
                 stream.flush().ok();
             }
         });
-        Server {
+        Ok(Server {
             base,
             requests,
             handle: Some(handle),
-        }
+        })
     }
 
     /// The requests received so far.
     pub fn requests(&self) -> Vec<Request> {
-        self.requests.lock().unwrap().clone()
+        self.requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Wait for every canned response to be served, then return the requests.

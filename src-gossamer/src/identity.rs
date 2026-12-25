@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn verisim_store_fails_loudly_and_writes_nothing_to_disk() {
         let _env = crate::test_env::lock();
-        let server = Server::start(vec![(404, "".into()), (404, "".into())]);
+        let server = Server::start(vec![(404, "".into()), (404, "".into())]).expect("test server");
         std::env::set_var("VERISIMDB_URL", &server.base);
         let save = IdentityStore::VeriSim.save("n", "{}", "{}", "{}");
         let load = IdentityStore::VeriSim.load("abc");

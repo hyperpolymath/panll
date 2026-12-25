@@ -3,14 +3,15 @@
 ;;
 ;; A test fixture in the form of the chora-registry seed
 ;; (hyperpolymath/chora-registry verisim/seed/chora-registry_praxis.deed).
-;; The panll and standards ids are the ones the real registry holds.
+;; The panll and standards ids are the ones the real registry holds, written
+;; as their #u8 preimages: the DEED lint this repo pins predates #uuid.
+;; The real seed writes #uuid; src-gossamer/src/chora/registry.rs tests that.
 (praxis-deed
   :schema-version  "1.0.0"
   :canonical-name  "chora-registry-seed-fixture"
-  :beholding-chora #uuid"0889b37b-defb-831f-973c-e119500db00e"
   (repo :name "panll" :owner "hyperpolymath"
-        :uuid #uuid"7c88fa4f-896d-8d24-8389-196be4697013" :minted-in gv-clade-index
+        :uuid #u8"gv-clade-index:github.com/hyperpolymath/panll" :minted-in gv-clade-index
         (placement :scheme clade-12 :category nl :primary #t))
   (repo :name "standards" :owner "metadatastician"
-        :uuid #uuid"b32d6be4-73ba-873e-9d61-e57f43c75cd1" :minted-in gv-clade-index
+        :uuid #u8"gv-clade-index:github.com/hyperpolymath/standards" :minted-in gv-clade-index
         (former :generation 1 :path "hyperpolymath/standards" :until "2026-11-10")))

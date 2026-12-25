@@ -168,17 +168,20 @@ impl fmt::Display for ChoraError {
 
 impl std::error::Error for ChoraError {}
 
+/// Whether `file` names a repo chora deed. Dispatch is exact-stem-first:
+/// `estate_chora.deed` is an estate-deed, not a repo's.
+fn is_repo_chora_file(file: &str) -> bool {
+    file.strip_suffix("_chora.deed")
+        .is_some_and(|stem| !stem.is_empty() && stem != "estate")
+}
+
 /// Read `<repo>_chora.deed` at `path`.
 pub fn read_chora_deed(path: &Path) -> Result<RepoIdentity, ChoraError> {
     let file = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    // Exact-stem-first dispatch: estate_chora.deed is an estate-deed.
-    let is_repo_file = file
-        .strip_suffix("_chora.deed")
-        .is_some_and(|stem| !stem.is_empty() && stem != "estate");
-    if !is_repo_file {
+    if !is_repo_chora_file(&file) {
         return Err(ChoraError::NotAChoraFile(file));
     }
     let text = std::fs::read_to_string(path).map_err(ChoraError::Io)?;
@@ -217,8 +220,8 @@ pub fn parse_repo_identity(text: &str) -> Result<RepoIdentity, ChoraError> {
     })
 }
 
-/// Read the chora deed in a repo checkout, if it has one: the single
-/// `*_chora.deed` file at its root.
+/// Read the chora deed in a repo checkout, if it has one: the
+/// `<repo>_chora.deed` file at its root.
 pub fn read_repo_dir(dir: &Path) -> Option<Result<RepoIdentity, ChoraError>> {
     let entries = std::fs::read_dir(dir).ok()?;
     let mut found: Vec<_> = entries
@@ -226,7 +229,7 @@ pub fn read_repo_dir(dir: &Path) -> Option<Result<RepoIdentity, ChoraError>> {
         .map(|e| e.path())
         .filter(|p| {
             p.file_name()
-                .map(|n| n.to_string_lossy().ends_with("_chora.deed"))
+                .map(|n| is_repo_chora_file(&n.to_string_lossy()))
                 .unwrap_or(false)
         })
         .collect();
@@ -291,8 +294,9 @@ mod tests {
             "{err}"
         );
         assert!(err.to_string().contains("u5-identity"));
-        let err = parse_repo_identity(&repo_deed("#uuid\"7c88fa4f-896d-5d24-8389-196be4697013\""))
-            .unwrap_err();
+        // The same id with the version nibble set to 5.
+        let v5 = PANLL_ID.replacen("-8d24-", "-5d24-", 1);
+        let err = parse_repo_identity(&repo_deed(&format!("#uuid\"{v5}\""))).unwrap_err();
         assert!(
             matches!(err, ChoraError::Id(IdError::V5Identity(_))),
             "{err}"
@@ -336,6 +340,8 @@ mod tests {
             read_chora_deed(&estate),
             Err(ChoraError::NotAChoraFile(_))
         ));
+        // It sorts before `panll_chora.deed` and must not mask it.
+        assert_eq!(read_repo_dir(&dir).unwrap().unwrap().name, "panll");
         assert!(matches!(
             read_chora_deed(&dir.join("PANELS.a2ml")),
             Err(ChoraError::NotAChoraFile(_))

@@ -95,7 +95,8 @@ mod tests {
                 .into_iter()
                 .map(|(s, b)| (s, b.to_string()))
                 .collect(),
-        );
+        )
+        .expect("test server");
         std::env::set_var("VERISIMDB_URL", format!("{}{}", server.base, url_suffix));
         tokio::runtime::Builder::new_current_thread()
             .enable_all()

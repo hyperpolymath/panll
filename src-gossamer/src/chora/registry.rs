@@ -22,7 +22,7 @@
 use super::deed::{self, Value};
 use super::ChoraId;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Where the seed sits inside a chora-registry checkout.
@@ -226,28 +226,35 @@ impl Registry {
     }
 
     /// Resolve a repo name (as Hypatia names its scan files).
+    ///
+    /// Current and former names are matched together: a name one repo gave up
+    /// and another took is carried by both records, so it is ambiguous.
     pub fn resolve(&self, name: &str) -> Resolution {
-        let pick = |hits: &Vec<usize>, former: bool| {
-            if hits.len() == 1 {
-                let entry = self.entries[hits[0]].clone();
-                if former {
+        let current = self
+            .by_name
+            .get(name)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let former = self
+            .by_former
+            .get(name)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let hits: BTreeSet<usize> = current.iter().chain(former).copied().collect();
+        match hits.first() {
+            None => Resolution::Unmapped,
+            Some(&i) if hits.len() == 1 => {
+                let entry = self.entries[i].clone();
+                if current.is_empty() {
                     Resolution::FormerName { entry }
                 } else {
                     Resolution::Mapped { entry }
                 }
-            } else {
-                Resolution::Ambiguous {
-                    candidates: hits.iter().map(|&i| self.entries[i].uuid.clone()).collect(),
-                }
             }
-        };
-        if let Some(hits) = self.by_name.get(name) {
-            return pick(hits, false);
+            Some(_) => Resolution::Ambiguous {
+                candidates: hits.iter().map(|&i| self.entries[i].uuid.clone()).collect(),
+            },
         }
-        if let Some(hits) = self.by_former.get(name) {
-            return pick(hits, true);
-        }
-        Resolution::Unmapped
     }
 
     /// The record that holds `id`, as its id or as an alias.
@@ -349,6 +356,32 @@ mod tests {
             Resolution::Ambiguous { candidates } => assert_eq!(candidates.len(), 2),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_former_name_another_repo_took_is_ambiguous() {
+        let r = Registry::from_seed_text(concat!(
+            ";; SPDX-License-Identifier: MPL-2.0\n",
+            "(praxis-deed :schema-version \"1\"\n",
+            "  (repo :name \"new-name\" :owner \"o\"\n",
+            "        :uuid #uuid\"22222222-2222-8222-8222-222222222222\"\n",
+            "        (former :path \"o/reused\")\n",
+            "        (former :path \"p/reused\")\n",
+            "        (former :path \"o/only-once\")\n",
+            "        (former :path \"p/only-once\"))\n",
+            "  (repo :name \"reused\" :owner \"o\"\n",
+            "        :uuid #uuid\"33333333-3333-8333-8333-333333333333\"))\n",
+        ))
+        .expect("seed parses");
+        match r.resolve("reused") {
+            Resolution::Ambiguous { candidates } => assert_eq!(candidates.len(), 2),
+            other => panic!("{other:?}"),
+        }
+        // Two former paths of one record are one match, not two.
+        assert!(matches!(
+            r.resolve("only-once"),
+            Resolution::FormerName { .. }
+        ));
     }
 
     #[test]
