@@ -14,13 +14,12 @@
 //   • Settings persistence
 //   • LLM coordination
 //   • Groove discovery
-//   • VeriSimDB integration
+//   • VeriSimDB integration (panll::verisim, via the IPC table)
 //
 // Entry point: main() → gossamer::run() → webview shell.
 
 use gossamer_rs::App;
 use serde_json::json;
-use std::env;
 use std::ffi::{c_char, c_int, c_void, CString};
 
 // -----------------------------------------------------------------------
@@ -28,24 +27,11 @@ use std::ffi::{c_char, c_int, c_void, CString};
 // -----------------------------------------------------------------------
 
 // Backend logic lives in the `panll` library crate (GTK-free, unit-tested).
-use panll::{groove, identity, llm_coding, service_registry, settings};
+use panll::{frontend, groove, identity, llm_coding, service_registry, settings};
 
 /// System Tray — system tray integration and service toggling (v0.2.0).
 /// Stays in the binary: it depends on `gossamer_rs` (GTK/WebKit).
 mod system_tray;
-
-// Constants and helpers (moved from old Tauri main.rs)
-// ===========================================================================
-
-const DEFAULT_VERISIMDB_URL: &str = "http://localhost:8080/api/v1";
-
-fn verisim_url() -> String {
-    env::var("VERISIMDB_URL").unwrap_or_else(|_| DEFAULT_VERISIMDB_URL.to_string())
-}
-
-fn verisim_orch_url() -> String {
-    env::var("VERISIMDB_ORCH_URL").unwrap_or_else(|_| "http://localhost:4080".to_string())
-}
 
 // -----------------------------------------------------------------------
 // Helper functions
@@ -80,90 +66,40 @@ fn result_str_to_json(result: Result<String, String>) -> Result<serde_json::Valu
     }
 }
 
-fn blocking_get(url: &str, timeout_secs: u64) -> Result<String, String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout_secs))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
-    let resp = client
-        .get(url)
-        .send()
-        .map_err(|e| format!("GET failed: {}", e))?;
-    if resp.status().is_success() {
-        resp.text().map_err(|e| format!("Read failed: {}", e))
-    } else {
-        Err(format!(
-            "HTTP {} - {}",
-            resp.status(),
-            resp.text().unwrap_or_default()
-        ))
-    }
-}
-
-fn blocking_post(url: &str, body: &serde_json::Value, timeout_secs: u64) -> Result<String, String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout_secs))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
-    let resp = client
-        .post(url)
-        .json(body)
-        .send()
-        .map_err(|e| format!("POST failed: {}", e))?;
-    if resp.status().is_success() {
-        resp.text().map_err(|e| format!("Read failed: {}", e))
-    } else {
-        Err(format!(
-            "HTTP {} - {}",
-            resp.status(),
-            resp.text().unwrap_or_default()
-        ))
-    }
-}
-
-fn blocking_post_empty(url: &str, timeout_secs: u64) -> Result<String, String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout_secs))
-        .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
-    let resp = client
-        .post(url)
-        .send()
-        .map_err(|e| format!("POST failed: {}", e))?;
-    if resp.status().is_success() {
-        resp.text().map_err(|e| format!("Read failed: {}", e))
-    } else {
-        Err(format!(
-            "HTTP {} - {}",
-            resp.status(),
-            resp.text().unwrap_or_default()
-        ))
-    }
-}
-
 // -----------------------------------------------------------------------
 // Main entry point
 // -----------------------------------------------------------------------
 
 fn main() {
-    // Spawn the groove discovery server (HTTP on 127.0.0.1:8000) on its own
-    // thread before the webview starts. This lets peers in the mesh
-    // (Burble, Vext, Hypatia, VeriSimDB) probe `/.well-known/groove` and
-    // discover PanLL's panel-ui capability for the entire app lifetime.
-    // `spawn()` also starts the mesh-monitor thread internally.
-    groove::spawn();
-
-    // Initialize Gossamer app
-    let app = App::new("PanLL", 1280, 800);
-
-    // Register all commands
-    if let Ok(mut app_ok) = app {
-        register_commands(&mut app_ok);
-        let _ = system_tray::init(&app_ok);
-        start_event_pump(app_ok.raw_handle());
-        app_ok.run();
-        system_tray::cleanup();
+    // Start the backend HTTP server (127.0.0.1:8000) before the webview. It
+    // serves the groove discovery endpoints that peers in the mesh (Burble,
+    // Vext, Hypatia, VeriSimDB) probe, and the window's frontend under
+    // `/public/`. `spawn()` returns once the port is bound, and also starts
+    // the mesh-monitor thread.
+    match groove::spawn() {
+        Ok(addr) => println!("[panll] backend server on {addr}"),
+        // The window still opens; the page load below then fails visibly.
+        Err(e) => eprintln!("[panll] backend server not started: {e}"),
     }
+
+    let mut app = match App::new("PanLL", 1280, 800) {
+        Ok(app) => app,
+        Err(e) => {
+            eprintln!("[panll] cannot create the Gossamer window: {e}");
+            std::process::exit(1);
+        }
+    };
+    register_commands(&mut app);
+    let _ = system_tray::init(&app);
+    start_event_pump(app.raw_handle());
+
+    let url = frontend::start_url();
+    println!("[panll] loading {url}");
+    if let Err(e) = app.navigate(&url) {
+        eprintln!("[panll] cannot load {url}: {e}");
+    }
+    app.run();
+    system_tray::cleanup();
 }
 
 // -----------------------------------------------------------------------
@@ -385,70 +321,8 @@ fn register_commands(app: &mut gossamer_rs::App) {
         result_to_json(Ok(system_tray::get_gossamer_status()))
     });
 
-    // -----------------------------------------------------------------------
-    // VeriSimDB commands (Connected Workbench v0.2.0)
-    // -----------------------------------------------------------------------
-
-    app.command("verisim_health", |_payload| {
-        result_str_to_json(blocking_get(&format!("{}/health", verisim_url()), 5))
-    });
-
-    app.command("verisim_vcl_execute", |payload| {
-        let vcl = get_str(&payload, "vcl").unwrap_or_default();
-        let url = format!("{}/vcl/execute", verisim_url());
-        result_str_to_json(blocking_post(&url, &json!({"vcl": vcl}), 10))
-    });
-
-    app.command("verisim_octads_list", |payload: serde_json::Value| {
-        let limit = payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(100) as usize;
-        let offset = payload.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        result_str_to_json(blocking_get(
-            &format!("{}/octads?limit={}&offset={}", verisim_url(), limit, offset),
-            10,
-        ))
-    });
-
-    app.command("verisim_drift_entity", |payload| {
-        let entity_id = get_str(&payload, "entity_id").unwrap_or_default();
-        result_str_to_json(blocking_get(
-            &format!("{}/drift/entity/{}", verisim_url(), entity_id),
-            10,
-        ))
-    });
-
-    app.command("verisim_normalizer_trigger", |payload| {
-        let entity_id = get_str(&payload, "entity_id").unwrap_or_default();
-        result_str_to_json(blocking_post_empty(
-            &format!("{}/normalizer/trigger/{}", verisim_url(), entity_id),
-            30,
-        ))
-    });
-
-    app.command("verisim_octads_get", |payload| {
-        let entity_id = get_str(&payload, "entity_id").unwrap_or_default();
-        result_str_to_json(blocking_get(
-            &format!("{}/octads/{}", verisim_url(), entity_id),
-            10,
-        ))
-    });
-
-    app.command("verisim_orch_status", |_payload| {
-        result_str_to_json(blocking_get(&format!("{}/status", verisim_orch_url()), 5))
-    });
-
-    // VeriSimDB state persistence (Connected Workbench v0.2.0)
-    app.command("verisim_save_state", |payload| {
-        let key = get_str(&payload, "key").unwrap_or_default();
-        let state = get_str(&payload, "state").unwrap_or_default();
-        let url = format!("{}/state/{}", verisim_url(), key);
-        result_str_to_json(blocking_post(&url, &json!({"state": state}), 10))
-    });
-
-    app.command("verisim_load_state", |payload| {
-        let key = get_str(&payload, "key").unwrap_or_default();
-        let url = format!("{}/state/{}", verisim_url(), key);
-        result_str_to_json(blocking_get(&url, 10))
-    });
+    // VeriSimDB commands live in the lib (`panll::verisim`, the one
+    // VeriSimDB bridge) and are registered with the table below.
 
     // -----------------------------------------------------------------------
     // Panel-backend commands (the lib's IPC table)

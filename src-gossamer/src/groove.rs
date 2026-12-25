@@ -19,6 +19,8 @@
 //!
 //! - `GET  /.well-known/groove` — Capability manifest (JSON)
 //! - `GET  /health`             — Simple health check
+//! - `GET  /public/…`           — The desktop window's frontend files
+//!   ([`crate::frontend`]); not part of the groove protocol
 //!
 //! ## Capabilities Offered
 //!
@@ -108,34 +110,31 @@ const MANIFEST: &str = r#"{
 /// Maximum HTTP request size (16 KiB).
 const MAX_REQUEST_SIZE: usize = 16 * 1024;
 
-/// Spawn the groove discovery HTTP server on port 8000 in a background thread.
+/// Spawn the backend HTTP server on 127.0.0.1:8000 in a background thread.
 ///
-/// This is a minimal blocking HTTP server that handles only the groove protocol
-/// endpoints. It runs alongside the main Gossamer application on a dedicated OS
-/// thread (std::net, no async-runtime dependency).
+/// It serves the groove discovery endpoints for the mesh, and the desktop
+/// window's frontend under `/public/` (see [`crate::frontend`]). It is a
+/// minimal blocking server on a dedicated OS thread (std::net, no async
+/// runtime).
 ///
-/// The Tauri app is the real PanLL — this server exists solely for groove
-/// discovery by other services in the mesh.
-pub fn spawn() {
+/// Returns once the port is bound, so the window never navigates before the
+/// server can answer, or returns the bind error (e.g. the port is in use).
+pub fn spawn() -> Result<SocketAddr, String> {
+    let addr: SocketAddr = "127.0.0.1:8000".parse().map_err(|e| format!("{e}"))?;
+    let listener = TcpListener::bind(addr).map_err(|e| format!("cannot bind {addr}: {e}"))?;
+    println!("[groove] PanLL backend server listening on {}", addr);
     std::thread::Builder::new()
         .name("panll-groove".into())
-        .spawn(|| {
-            if let Err(e) = run() {
-                eprintln!("[groove] Server exited with error: {}", e);
-            }
-        })
-        .expect("Failed to spawn groove server thread");
+        .spawn(move || serve(listener))
+        .map_err(|e| format!("cannot spawn the groove server thread: {e}"))?;
 
     // Start the mesh health monitor (probes peers every 30s).
     spawn_mesh_monitor();
+    Ok(addr)
 }
 
-/// Run the groove discovery HTTP server (blocking).
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let addr: SocketAddr = "127.0.0.1:8000".parse()?;
-    let listener = TcpListener::bind(addr)?;
-    println!("[groove] PanLL groove endpoint listening on {}", addr);
-
+/// Serve requests on a bound listener until the process exits.
+fn serve(listener: TcpListener) {
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
@@ -148,8 +147,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-
-    Ok(())
 }
 
 /// Handle a single groove HTTP request.
@@ -212,6 +209,11 @@ fn handle_request(stream: &mut TcpStream) -> Result<(), Box<dyn std::error::Erro
             )?;
         }
 
+        // GET /public/… — The desktop window's frontend.
+        ("GET", p) if p.starts_with(crate::frontend::PUBLIC_PREFIX) => {
+            serve_frontend_file(stream, p)?;
+        }
+
         // Unknown route.
         _ => {
             send_response(stream, 404, "text/plain", "Not Found")?;
@@ -219,6 +221,20 @@ fn handle_request(stream: &mut TcpStream) -> Result<(), Box<dyn std::error::Erro
     }
 
     Ok(())
+}
+
+/// Serve one file of the frontend directory, or 404.
+fn serve_frontend_file(
+    stream: &mut TcpStream,
+    path: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = crate::frontend::frontend_dir();
+    match crate::frontend::resolve(&dir, path).map(|f| (std::fs::read(&f), f)) {
+        Some((Ok(bytes), file)) => {
+            send_bytes(stream, 200, crate::frontend::content_type(&file), &bytes)
+        }
+        _ => send_response(stream, 404, "text/plain", "Not Found"),
+    }
 }
 
 /// Extract the HTTP body from a raw request string.
@@ -494,6 +510,16 @@ fn send_response(
     content_type: &str,
     body: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    send_bytes(stream, status, content_type, body.as_bytes())
+}
+
+/// Send an HTTP response whose body is raw bytes.
+fn send_bytes(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+) -> Result<(), Box<dyn std::error::Error>> {
     let status_text = match status {
         200 => "OK",
         204 => "No Content",
@@ -502,14 +528,14 @@ fn send_response(
         502 => "Bad Gateway",
         _ => "Unknown",
     };
-    let response = format!(
-        "HTTP/1.0 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+    let head = format!(
+        "HTTP/1.0 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         status,
         status_text,
         content_type,
         body.len(),
-        body
     );
-    stream.write_all(response.as_bytes())?;
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
     Ok(())
 }

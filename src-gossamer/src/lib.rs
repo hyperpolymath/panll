@@ -36,6 +36,13 @@ pub mod llm_coding;
 /// command handlers are registered through [`ipc`].
 pub mod coprocessor;
 
+/// Frontend location — the page the desktop window loads, and the files
+/// the backend server serves under `/public/`.
+pub mod frontend;
+
+/// Chora identity — deed reader, chora ids, and the chora-registry name map.
+pub mod chora;
+
 /// IPC command table — adapts the panel-backend handlers to Gossamer's IPC
 /// handler shape. `main.rs` registers every entry with `command_async`.
 pub mod ipc;
@@ -79,6 +86,7 @@ pub mod overlay;
 pub mod plaza;
 pub mod provenance;
 pub mod release_manager;
+pub mod repo_health;
 pub mod repoloader;
 pub mod script_gist;
 pub mod security;
@@ -88,15 +96,21 @@ pub mod umoja;
 pub mod ums;
 pub mod ums_cartridge;
 pub mod valence_shell;
-pub mod verisim_live;
+pub mod verisim;
 pub mod vm_inspector;
 pub mod voicetag;
 pub mod watcher;
 pub mod wiring_inspector;
 pub mod workspace;
 
+/// Canned HTTP server for wire-contract tests.
+#[cfg(test)]
+pub(crate) mod test_http;
+
 /// Serialises the tests that set or remove process environment variables
-/// (`BOJ_URL`, `OVERLAY_URL`, `HYPATIA_URL`, `TYPELL_URL`). `cargo test` runs
+/// (`BOJ_URL`, `OVERLAY_URL`, `HYPATIA_URL`, `TYPELL_URL`, `VERISIMDB_URL`,
+/// `PANLL_IDENTITY_STORE`, `PANLL_SCANS_FIXTURE`, `PANLL_CHORA_REGISTRY`,
+/// `PANLL_REPO_DIR`). `cargo test` runs
 /// tests on parallel threads and the environment is process-wide, so without
 /// this lock one test can read the value another has just set.
 #[cfg(test)]

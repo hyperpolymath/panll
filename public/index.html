@@ -7,6 +7,7 @@
 
   <!-- Compiled Tailwind CSS (built from src/styles/input.css via tailwind.config.js) -->
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="repo-health/repo-health.css">
 
   <!-- DOMPurify: DOM-parser-based XSS sanitisation (Layer 1 of SafeDOM defence-in-depth).
        cure53/DOMPurify v3.3.2 — OWASP-recommended, handles mXSS, DOM clobbering, SVG/MathML.
@@ -72,19 +73,16 @@
     window.__panll_log('HTML parsed');
   </script>
 
-  <!-- Load the bundled ReScript application (built by scripts/bundle.ts) -->
+  <!-- The first real screen: repo health, an AffineScript TEA panel
+       (src/ui/tea/RepoHealth.affine, built by `just ui-build`). The full
+       panel set is ported under #148; until then this is the entry. -->
   <script type="module">
     window.__panll_log('module start');
     try {
-      const mod = await import("./app.bundle.js?v=" + Date.now());
-      window.__panll_log('bundle loaded OK');
-      // TEA mounts itself during import — remove preload indicator
-      const preload = document.getElementById("panll-preload");
-      if (preload) preload.remove();
-      // Check what's actually in #app
-      const app = document.getElementById("app");
-      window.__panll_log('app children: ' + (app ? app.children.length : 'NO APP'));
-      window.__panll_log('app innerHTML len: ' + (app ? app.innerHTML.length : 0));
+      await import("./repo-health/tea_host.js");
+      await import("./repo-health/panll_host.js");
+      await import("./repo-health/RepoHealth.bun.js");
+      window.__panll_log('repo-health panel mounted');
     } catch(err) {
       window.__panll_log('CRASH: ' + (err.message || err));
       const preload = document.getElementById("panll-preload");

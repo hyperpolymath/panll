@@ -3,54 +3,58 @@
 
 ## Build Commands
 
-> **Stale:** #108 removed `deno.json`, so the `deno task` commands in this file
-> no longer run, and #107 replaced the ReScript sources with stubs. The Deno
-> and pcc gates were removed from CI; the frontend is being ported to
-> AffineScript (owner decision 2026-10-14, no ReScript restore), tracked in
-> #148, which re-adds those gates. There is no JS manifest in the repo yet; a
-> Bun `package.json` + `bun.lock` is the replacement (see Critical Rules).
-> The Rust desktop shell needs `--features gossamer` (Zig 0.15.2 + GTK 3 +
-> WebKitGTK 4.1).
+> **Updated 2026-12-24.** #108 removed `deno.json` and #107 replaced the
+> ReScript sources with stubs, so the old `deno task` / `npx rescript`
+> commands that stood here no longer run and have been removed. The
+> frontend is being ported to AffineScript (owner decision 2026-10-14, no
+> ReScript restore), tracked in #148, which re-adds its build gates. These
+> are the commands that work today.
 
 ```bash
-# Compile ReScript modules
-npx rescript build
+# Backend library + unit tests (no GTK/WebKit needed)
+cargo test --locked --lib -- --test-threads=1
 
-# Bundle JS output
-deno run -A scripts/bundle.ts
-
-# Build Tailwind CSS
-deno task css:build
-
-# Full production build (Gossamer + bundle + CSS)
-deno task build
+# Desktop shell: needs Zig 0.15.2 on PATH, GTK 3 and WebKitGTK 4.1 dev packages
+# (apt: libgtk-3-dev libwebkit2gtk-4.1-dev)
+cargo build --locked --features gossamer --bin panll-gossamer
+cargo test --locked --features gossamer -- --test-threads=1
 ```
 
 ## Development
 
 ```bash
-# Dev server (Gossamer + bundle + static server on http://localhost:8000/public/)
-deno task dev
+# Run the desktop window. The backend serves public/ on
+# http://127.0.0.1:8000/public/ and the window loads index.html from there.
+cargo run --locked --features gossamer --bin panll-gossamer
 
-# ReScript watch mode
-npx rescript build -w
+# Headless (CI, containers): run under Xvfb and screenshot the root window
+Xvfb :99 -screen 0 1400x900x24 &
+DISPLAY=:99 cargo run --locked --features gossamer --bin panll-gossamer &
+DISPLAY=:99 xwd -root -silent | convert xwd:- shot.png
+```
 
-# Tailwind watch mode
-deno task css:watch
+Environment: `PANLL_FRONTEND_URL` (page to load), `PANLL_FRONTEND_DIR`
+(directory served under `/public/`), `VERISIMDB_URL` (with or without
+`/api/v1`), `PANLL_IDENTITY_STORE` (`local` or `verisim`),
+`PANLL_CHORA_REGISTRY` (chora-registry checkout or its seed deed),
+`PANLL_SCANS_FIXTURE` (a verisimdb-data `scans/` directory: read Hypatia's
+scan files directly while VeriSimDB cannot return octad content),
+`PANLL_REPO_DIR` (PanLL's own checkout, for its chora deed).
+
+```bash
+# Rebuild the AffineScript panels (src/ui/tea/RepoHealth.affine ->
+# public/repo-health/) with the pinned affinescript compiler, and check the
+# committed output still matches the source
+AFFINESCRIPT_SRC=~/hyperpolymath/affinescript just ui-build
+AFFINESCRIPT_SRC=~/hyperpolymath/affinescript just ui-check
 ```
 
 ## Testing
 
-```bash
-# Run all tests
-deno task test
-
-# Watch mode
-deno task test:watch
-
-# Coverage
-deno task test:coverage
-```
+`cargo test` as above. `bun test tests/ui/` tests the compiled
+repo-health panel. The other 143 JS test files under `tests/` target the
+removed ReScript output and cannot run (`TEST-NEEDS.adoc`); #148 replaces
+them.
 
 ## Architecture
 

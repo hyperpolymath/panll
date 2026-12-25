@@ -88,7 +88,7 @@ Half-Open (probing for recovery)::
 
 === Implementation Guidance
 
-All live service modules (`boj_live.rs`, `verisim_live.rs`, `echidna_live.rs`, and
+All live service modules (`boj_live.rs`, `verisim/commands.rs`, `echidna_live.rs`, and
 any future service bridges) should wrap their `ServiceEndpoint` calls with a
 shared circuit breaker guard. The shared HTTP client in `src-gossamer/src/http_client.rs`
 provides the low-level timeout infrastructure; the circuit breaker layer sits above
@@ -128,7 +128,7 @@ handler should interact with a service bridge that has a circuit breaker.
 
 [source,rust]
 ----
-// In src-gossamer/src/verisim_live.rs (or a wrapper command module):
+// In src-gossamer/src/verisim/commands.rs (or a wrapper command module):
 
 pub async fn cmd_get_octad_summary(params: Value) -> String {
     let id = params["id"].as_str().unwrap_or("");
@@ -145,7 +145,7 @@ pub async fn cmd_get_octad_summary(params: Value) -> String {
     drop(breaker);
 
     // 2. Attempt the live call.
-    match verisim_live_get_octad(id).await {
+    match verisim_octads_get(id).await {
         Ok(summary) => {
             // Success: reset failure count, store in cache.
             VERISIMDB_BREAKER.lock().unwrap().record_success();
