@@ -8,7 +8,7 @@
 # (praxis-deed
 #   :schema-version  "1.0.0"
 #   :canonical-name  "panll-launcher"
-#   :beholding-chora #u5"estate/chora"
+#   :beholding-chora #uuid"0889b37b-defb-831f-973c-e119500db00e"
 #   (artefact :type "launcher" :version "0.2.0"
 #             :generator "launch-scaffolder")
 #   (app :name "panll" :display "PanLL"
