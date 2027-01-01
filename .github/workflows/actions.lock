@@ -28,7 +28,7 @@ workflows:
         - 'goto-bus-stop/setup-zig@v2.2.1'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/fork-governance-publish.yml':
-        - 'metadatastician/standards@9bdf864cc7f2c8e24b4df84bf00d04158eee3ad5'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
     '.github/workflows/fork-governance.yml':
         - 'metadatastician/standards@9bdf864cc7f2c8e24b4df84bf00d04158eee3ad5'
     '.github/workflows/governance.yml':
