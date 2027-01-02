@@ -39,12 +39,16 @@ NIST FIPS 204. SHA3-256 is provided by RustCrypto `sha3`.
 
 == Key policy
 
-The trust root is the verifier's independently approved `.well-known/keys/`
-directory, containing one `PublicKey` JSON document per fingerprint. Required
-fields: key-id (SHA3-256 of the raw public key), author-identity, algorithm,
-public-key (base64), valid-from, valid-until and revoked (boolean).
-Duplicate fingerprints or malformed registry entries abort verification.
-Different keys may bind the same identity during planned rotation.
+The intended trust root is the verifier's independently approved
+`.well-known/keys/` directory, containing one `PublicKey` JSON document per
+fingerprint. Required fields: key-id (SHA3-256 of the raw public key),
+author-identity, algorithm, public-key (base64), valid-from, valid-until and
+revoked (boolean). Duplicate fingerprints or malformed registry entries abort
+verification. Different keys may bind the same identity during planned
+rotation. The desktop adapter reads key documents from the supplied
+repository's `.well-known/keys/` directory. It does not establish that the
+repository path is the verifier's intended trust root or that the files were
+independently approved. Those are deployment and operator responsibilities.
 
 Each validity interval is positive and no longer than 366 days. Publish and
 independently approve a new key before expiry; retain old public keys for
@@ -79,11 +83,17 @@ before author signing. Generate no keys for another person's identity.
 
 `provenance_verify_records(repo_path, records_json)` takes a JSON array of
 `{envelope, content-base64}` contributions. It returns per-record status,
-record_hash and reasons. It uses adoption time 2026-11-05T00:00:00Z through
-the verifier's current clock plus five minutes. Older git history is claimed.
-The API `verify_chain` also supports an explicitly trusted time window for
-offline callers. Clock validation constrains a claim; it is not an independent
-timestamp authority.
+record_hash and reasons. The adapter limits the JSON request to 16 MiB and
+1024 contributions, reads `.json` key files up to 64 KiB from
+`<repo_path>/.well-known/keys/`, and passes the parsed keys to `Registry::new`.
+A missing key directory produces an empty registry. Other read or parse errors
+fail the request. It calls `verify_chain` with adoption time
+`2026-11-05T00:00:00Z` and the host system clock plus five minutes as the upper
+bound. Older git history is claimed. These filesystem and clock choices are
+part of the production adapter and remain implementation-proof obligations
+(PROOF-NEEDS.adoc). The API `verify_chain` also supports an explicitly trusted
+time window for offline callers. The host clock limits the accepted time range. An independent timestamp
+requires separate evidence.
 
 * verified: valid author signature, matching bytes, valid complete chain,
   approved identity binding, valid key dates, and all independent witnesses.

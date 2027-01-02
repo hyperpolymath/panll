@@ -6,7 +6,8 @@ What PanLL proves today, what it deliberately does not, and what is still
 owed. Escape hatches and their dispositions are tracked separately in
 link:docs/proof-debt.adoc[`docs/proof-debt.adoc`].
 
-Last reconciled against the tree: 2026-11-09 (`main` at `7d1feaa`).
+Provenance and dispatch reviewed against the 2026-12-25 tree (`main` at
+`8c804740fbdcdc0af702b3e1971ec9fd14b23aa9`).
 
 The policy is hyperpolymath/standards `3-practice/PROOF-POLICY.adoc`.
 Statuses in this file use its closed §5 vocabulary: `PROVEN`, `TESTED`,
@@ -210,10 +211,15 @@ Idris2's FFI callback mechanism (`cast` is banned).
 
 |Zig/Idris FFI agreement
 |Check that the Zig exports match `Foreign.idr` and the proven sizes and
-tags.
+tags, including external names, parameter and result representations,
+calling convention, marshaling, ownership and lifetime rules, and any
+refinement between the Idris2 contract and Zig implementation.
 |`OPEN`
-|Not started. A CI check, not a proof; once it runs it is `TESTED`
-evidence, not `PROVEN`.
+|No correspondence check exists. Idris2 owns the interface contract.
+`Foreign.idr` currently only typechecks, and the Zig declarations restate the
+surface by hand. A bounded comparison or fixture check would be `TESTED`
+evidence, not a proof of Zig implementation behavior. No ABI correspondence,
+marshaling, ownership, calling-convention or refinement result is claimed.
 |—
 
 |Grade kernel identity
@@ -238,15 +244,18 @@ budget).
 |Tests in `src-gossamer/src/ipc.rs`:
 `every_backend_command_is_registered` fails if a public handler in a
 command module is reachable from neither the table nor `main.rs`, and
-the table and `main.rs` never register the same name twice. The Rust
-implementation obligation is in the next section.
+the table and `main.rs` never register the same name twice. This is test
+evidence for the Rust table only. It does not establish frontend-to-backend
+correspondence. Rust implementation obligations are in the next section.
 |#148
 
 |IPC dispatch is total: frontend side
-|Every command the frontend invokes has a registered handler.
+|The shared IPC contract names operations, arguments, results and errors.
+Each frontend invocation must correspond to a registered backend handler.
 |`OPEN`
-|Needs the frontend's `invoke` names, which wait on the AffineScript
-port.
+|The interface contract belongs in Idris2. The complete frontend invocation
+set waits on the AffineScript port. No cross-language correspondence is
+established by the backend registration test.
 |#148
 
 |PCC soundness
@@ -267,9 +276,11 @@ the AffineScript port, and it needs a written specification first.
 port.
 |#148
 
-|Provenance engine
-|Provenance tracking is complete (every action is recorded) and
-unforgeable. Owner decision (2026-11-05): "unforgeable" means each
+|Provenance verification of supplied records
+|For supplied records, the implementation checks the selected Exhibit B
+profile. This does not assert that every action is recorded or that the
+cryptographic primitives are unforgeable. Owner decision (2026-11-05): the
+profile means each
 provenance record follows PanLL's profile of `EXHIBIT-B-QUANTUM-SAFE.txt`.
 The record holds the author identity, a timestamp, a SHA3-256 content hash
 and, optionally, a parent hash, serialised as canonical JSON. The profile
@@ -277,10 +288,13 @@ is narrower than Exhibit B: ML-DSA-65 only (Exhibit B §2.1 and §4.1 also
 allow ML-DSA-87, SLH-DSA, FALCON or another approved alternative); at
 least one independent witness is required for `verified` (witnesses are
 optional in Exhibit B §3.2); and keys come only from the verifier's
-approved `.well-known/keys/` registry (Exhibit B §5.1 also lists OpenPGP
-keyservers and personal websites). Every record PanLL verifies therefore
-satisfies Exhibit B; some Exhibit B records verify only as `claimed`. Today's engine (git blame plus Co-Authored-By
-trailers) is forgeable, so its output counts only as "claimed".
+designated `.well-known/keys/` registry (Exhibit B §5.1 also lists OpenPGP
+keyservers and personal websites). The desktop adapter reads this directory
+from the supplied repository path. Operators must independently approve its
+contents. The adapter does not check that approval. Records
+verified under the stated profile satisfy these Exhibit B requirements;
+some Exhibit B records verify only as `claimed`. The separate git blame plus
+Co-Authored-By analysis remains forgeable and returns only `claimed`.
 |`TESTED`
 |Implemented in `crates/provenance`: JCS records, ML-DSA-65 signing,
 approved public-key registry, independent witnesses, timestamp/content/chain
@@ -288,9 +302,27 @@ verification and mutation/property tests (the `TESTED` evidence).
 Symbolic binding model: `docs/models/Provenance.tla`, `TESTED` in CI, a §4 exception
 whose record is below; protocol and limits:
 `docs/PROVENANCE-EXHIBIT-B.adoc`. This does not prove every action is
-recorded, prevent tail truncation without a checkpoint, or prove
-cryptographic hardness. The implementation proofs are `OPEN`, in the
-next section.
+recorded, prevent tail truncation without a checkpoint, establish registry
+approval or a trusted clock, or prove cryptographic hardness. The
+implementation proofs are `OPEN`, in the next section.
+|#173
+
+|Desktop provenance verification adapter
+|`src-gossamer/src/provenance/commands.rs::verify_records_sync` loads key
+documents from `.well-known/keys/*.json` under the supplied `repo_path`,
+constructs `Registry`, chooses the verification time window and calls
+`verify_chain`.
+|`OPEN`
+|Creusot with Pearlite: specify and verify input bounds, registry loading and
+error behavior, time-window construction, and the call/return contract with
+`panll_provenance`. Verus: specify and verify the adapter's bounds, failure
+paths and that the selected registry and time window are the ones passed to
+the verifier. Both results remain open.
+The adapter does not establish that the supplied path is the intended trust
+root or that registry contents were independently approved. Those are
+explicit operational assumptions. Its upper bound uses the host system clock
+plus five minutes. Independent timestamps require separate evidence. Record
+the dependency and filesystem/time boundary contracts before proof.
 |#173
 
 |Cartridge schema validation
@@ -320,11 +352,13 @@ Pearlite is Creusot's specification language, not an independent prover.
 |===
 |Implementation entrypoint |Verifier and status |Planned obligation |Trust boundary / next action
 |`crates/provenance/src/lib.rs`: `Registry::new`, `verify_chain`
-|Creusot / Pearlite: OPEN
-|Registry validity, chain predecessor handling and propagation of invalid or
-claimed ancestry to later verdicts.
-|Write contracts on the shipped Rust and qualify supported collection/string
-operations. No implementation proof has been run for these entrypoints.
+|Creusot / Pearlite and Verus: OPEN
+|Creusot/Pearlite: registry validity, chain predecessor handling and
+propagation of invalid or claimed ancestry. Verus: registry invariants,
+predecessor ordering and verdict propagation on the shipped functions.
+|Write and connect each verifier's specifications to the shipped Rust;
+qualify supported collection/string operations and record correspondence
+between overlapping statements. No implementation proof has been run.
 |Action producers and provenance-recording call sites
 |Creusot / Pearlite and Verus: OPEN (specification prerequisite)
 |Define which actions must produce records and establish producer-side coverage,
@@ -333,12 +367,14 @@ prove that every required action was recorded.
 |Inventory the producers and specify the recording obligation before assigning
 implementation contracts; no completeness proof is claimed.
 |`crates/provenance/src/lib.rs`: `verify_entry`, `verify_witnesses`
-|Verus: OPEN
-|A verified verdict requires the supplied bytes to match the signed content
-hash, valid author binding and every declared independent witness; rejected or
-missing evidence cannot promote a verdict.
-|Specify the production status transitions and establish a checked connection
-to the shipped functions. No separate model counts as a proof of them.
+|Creusot / Pearlite and Verus: OPEN
+|Creusot/Pearlite: supplied bytes match the signed content hash and author
+binding is valid. Verus: every declared independent witness is checked, and
+rejected or missing evidence cannot promote a verdict. Both scopes include
+the shipped status transitions.
+|Specify each scope on the shipped functions and record how overlapping
+properties correspond. Connect the production adapter to these functions as
+described above. A separate model leaves the implementation proof open.
 |`canonical`, `hash`, `sign`, `attest`, signature verification and timestamp parsing
 |First-party wrappers: Creusot / Pearlite and Verus OPEN
 |Prove the wrappers preserve their input/output and error contracts, including
@@ -353,10 +389,13 @@ introduced; cryptographic hardness, civil
 identity approval and independent witness judgment are outside these proofs.
 |`src-gossamer/src/ipc.rs` dispatch and `tools/pcc` propagation
 |Creusot / Pearlite and Verus: OPEN
-|Allocate implementation contracts after writing the dispatch/propagation
-specifications; retain current tests as TESTED evidence only.
-|PCC frontend scanning remains blocked on the AffineScript port. Neither
-verifier is silently excluded because that separate dependency is unfinished.
+|Creusot/Pearlite: Rust dispatch implementation and PCC propagation
+preconditions/postconditions. Verus: Rust handler-table uniqueness,
+registration coverage and propagation invariants. Idris2 separately owns the
+shared IPC interface and frontend/backend correspondence described above.
+|Write and connect the Rust specifications to the shipped implementations.
+Retain current tests as TESTED evidence only. PCC frontend scanning remains
+blocked on the AffineScript port. Neither Rust verifier is silently excluded.
 |Every `unsafe` block and FFI seam in `src-gossamer/`: the `libloading`
 coprocessor calls, the Gossamer and GLib calls in `main.rs`'s event pump,
 `gossamer_tray_destroy`, and the `libc::kill` / `libc::statvfs` calls
